@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 
 export default defineConfig({
-  base: '/Portfolio/',
+  // Uses '/Portfolio/' only in GitHub Pages CI; uses '/' on Vercel and localhost
+  base: process.env.GITHUB_PAGES === 'true' ? '/Portfolio/' : '/',
   plugins: [react()],
   resolve: {
     alias: {

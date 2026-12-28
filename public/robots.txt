@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://rashtra03.github.io/Portfolio/sitemap.xml
+Sitemap: https://krashtra.vercel.app/sitemap.xml
