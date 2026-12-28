@@ -140,13 +140,15 @@ interface DoubleRenderTarget {
 class FluidSimulationEngine {
   config: FluidConfig
   canvas!: HTMLCanvasElement
+  container!: HTMLElement
   renderer!: THREE.WebGLRenderer
   dpr: number = 1
-  width: number = 0
-  height: number = 0
+  width: number = 1
+  height: number = 1
   scene!: THREE.Scene
   camera!: THREE.OrthographicCamera
   quad!: THREE.Mesh
+  geometry!: THREE.PlaneGeometry
   simSize!: { w: number; h: number }
   dyeSize!: { w: number; h: number }
   velocity!: DoubleRenderTarget
@@ -158,44 +160,70 @@ class FluidSimulationEngine {
   mouse!: { x: number; y: number; velocityX: number; velocityY: number; moved: boolean; firstMove: boolean }
 
   private _running: boolean = true
+  private _visible: boolean = true
   private _rafId: number | null = null
-  private _onResize!: () => void
+  private _lastTime: number = performance.now()
+  private _resizeObserver!: ResizeObserver
+  private _intersectionObserver!: IntersectionObserver
   private _onMouseMove!: (e: MouseEvent) => void
   private _onTouchMove!: (e: TouchEvent) => void
-  private _onPointerDown!: (e: MouseEvent) => void
+  private _onPointerDown!: (e: PointerEvent) => void
+  private _onMouseLeave!: () => void
 
   constructor(canvas: HTMLCanvasElement, config: FluidConfig) {
     this.config = config
+    this.container = canvas.parentElement || document.documentElement
     this._setupRenderer(canvas)
     this._setupScene()
     this._setupTargets()
     this._setupMaterials()
     this._clearTargets()
     this._setupInput()
+    this._setupVisibility()
+    this._seedIntroSplats()
     this._loop()
+  }
+
+  private _getBounds() {
+    const rect = this.container.getBoundingClientRect()
+    return {
+      width: Math.max(rect.width, 1),
+      height: Math.max(rect.height, 1),
+      rect,
+    }
   }
 
   private _setupRenderer(canvas: HTMLCanvasElement) {
     this.canvas = canvas
-    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: false })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    this.renderer.setSize(window.innerWidth, window.innerHeight)
-    this.dpr = this.renderer.getPixelRatio()
-    this.width = window.innerWidth * this.dpr
-    this.height = window.innerHeight * this.dpr
+    const { width, height } = this._getBounds()
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: false,
+      antialias: false,
+      powerPreference: 'high-performance',
+    })
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2)
+    this.renderer.setPixelRatio(this.dpr)
+    this.renderer.setSize(width, height, false)
+    this.width = width * this.dpr
+    this.height = height * this.dpr
 
-    this._onResize = () => {
-      this.renderer.setSize(window.innerWidth, window.innerHeight)
-      this.width = window.innerWidth * this.dpr
-      this.height = window.innerHeight * this.dpr
-    }
-    window.addEventListener('resize', this._onResize)
+    this._resizeObserver = new ResizeObserver(() => {
+      const next = this._getBounds()
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2)
+      this.renderer.setPixelRatio(this.dpr)
+      this.renderer.setSize(next.width, next.height, false)
+      this.width = next.width * this.dpr
+      this.height = next.height * this.dpr
+    })
+    this._resizeObserver.observe(this.container)
   }
 
   private _setupScene() {
     this.scene = new THREE.Scene()
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2))
+    this.geometry = new THREE.PlaneGeometry(2, 2)
+    this.quad = new THREE.Mesh(this.geometry)
     this.scene.add(this.quad)
   }
 
@@ -205,8 +233,9 @@ class FluidSimulationEngine {
     const options: THREE.RenderTargetOptions = {
       type: THREE.HalfFloatType,
       depthBuffer: false,
+      stencilBuffer: false,
     }
-    const single = (w: number, h: number) => new THREE.WebGLRenderTarget(w, h, options)
+    const single = (w: number, h: number) => new THREE.WebGLRenderTarget(Math.max(w, 1), Math.max(h, 1), options)
     const double = (w: number, h: number): DoubleRenderTarget => {
       let read = single(w, h)
       let write = single(w, h)
@@ -242,7 +271,7 @@ class FluidSimulationEngine {
         uniforms,
       })
     const tex = () => ({ value: null as THREE.Texture | null })
-    const num = (v = 0) => ({ value: v })
+    const num = (val = 0) => ({ value: val })
     const vec2 = () => ({ value: new THREE.Vector2() })
 
     this.material = {
@@ -303,32 +332,62 @@ class FluidSimulationEngine {
     clear(this.dye.write)
     clear(this.pressure.read)
     clear(this.pressure.write)
+    clear(this.divergence)
+    clear(this.curl)
+  }
+
+  private _seedIntroSplats() {
+    // Gentle opening ink bloom across the hero headline area
+    const w = this.width
+    const h = this.height
+    this._splat(w * 0.34, h * 0.48, 22, -6)
+    this._splat(w * 0.66, h * 0.52, -22, 6)
+  }
+
+  private _toLocalPoint(clientX: number, clientY: number) {
+    const rect = this.container.getBoundingClientRect()
+    const x = clientX - rect.left
+    const y = clientY - rect.top
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+      return null
+    }
+    return { px: x * this.dpr, py: y * this.dpr }
   }
 
   private _setupInput() {
     this.mouse = { x: 0, y: 0, velocityX: 0, velocityY: 0, moved: false, firstMove: true }
-    const onMove = (x: number, y: number) => {
-      const px = x * this.dpr
-      const py = y * this.dpr
+
+    const onMove = (clientX: number, clientY: number) => {
+      if (!this._visible) return
+      const local = this._toLocalPoint(clientX, clientY)
+      if (!local) {
+        this.mouse.firstMove = true
+        return
+      }
       if (this.mouse.firstMove) {
-        this.mouse.x = px
-        this.mouse.y = py
+        this.mouse.x = local.px
+        this.mouse.y = local.py
         this.mouse.firstMove = false
         return
       }
-      this.mouse.velocityX = (px - this.mouse.x) * this.config.forceStrength
-      this.mouse.velocityY = (py - this.mouse.y) * this.config.forceStrength
-      this.mouse.x = px
-      this.mouse.y = py
+      const dx = (local.px - this.mouse.x) * this.config.forceStrength
+      const dy = (local.py - this.mouse.y) * this.config.forceStrength
+      // Clamp extreme jump velocities when cursor re-enters fast
+      const maxVel = 180
+      this.mouse.velocityX = Math.max(-maxVel, Math.min(maxVel, dx))
+      this.mouse.velocityY = Math.max(-maxVel, Math.min(maxVel, dy))
+      this.mouse.x = local.px
+      this.mouse.y = local.py
       this.mouse.moved = true
     }
 
-    const onClick = (x: number, y: number) => {
-      const px = x * this.dpr
-      const py = y * this.dpr
+    const onClick = (clientX: number, clientY: number) => {
+      if (!this._visible) return
+      const local = this._toLocalPoint(clientX, clientY)
+      if (!local) return
       const angle = Math.random() * Math.PI * 2
-      const force = 15.0
-      this._splat(px, py, Math.cos(angle) * force, Math.sin(angle) * force)
+      const force = 22.0
+      this._splat(local.px, local.py, Math.cos(angle) * force, Math.sin(angle) * force)
     }
 
     this._onMouseMove = (e: MouseEvent) => onMove(e.clientX, e.clientY)
@@ -337,11 +396,39 @@ class FluidSimulationEngine {
         onMove(e.touches[0].clientX, e.touches[0].clientY)
       }
     }
-    this._onPointerDown = (e: MouseEvent) => onClick(e.clientX, e.clientY)
+    this._onPointerDown = (e: PointerEvent) => onClick(e.clientX, e.clientY)
+    this._onMouseLeave = () => {
+      this.mouse.firstMove = true
+    }
 
-    window.addEventListener('mousemove', this._onMouseMove)
-    window.addEventListener('touchmove', this._onTouchMove, { passive: true })
-    window.addEventListener('pointerdown', this._onPointerDown)
+    this.container.addEventListener('mousemove', this._onMouseMove)
+    this.container.addEventListener('mouseleave', this._onMouseLeave)
+    this.container.addEventListener('touchmove', this._onTouchMove, { passive: true })
+    this.container.addEventListener('pointerdown', this._onPointerDown)
+  }
+
+  private _setupVisibility() {
+    this._intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        const nextVisible = Boolean(entry?.isIntersecting)
+        if (nextVisible === this._visible) return
+        this._visible = nextVisible
+        if (!this._visible) {
+          this.mouse.firstMove = true
+          this.mouse.moved = false
+          if (this._rafId !== null) {
+            cancelAnimationFrame(this._rafId)
+            this._rafId = null
+          }
+        } else {
+          this._lastTime = performance.now()
+          this._loop()
+        }
+      },
+      { threshold: 0.01 },
+    )
+    this._intersectionObserver.observe(this.container)
   }
 
   private _pass(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
@@ -350,7 +437,7 @@ class FluidSimulationEngine {
     this.renderer.render(this.scene, this.camera)
   }
 
-  private _set(material: THREE.ShaderMaterial, values: Record<string, any>) {
+  private _set(material: THREE.ShaderMaterial, values: Record<string, unknown>) {
     Object.entries(values).forEach(([key, val]) => {
       if (material.uniforms[key]) {
         material.uniforms[key].value = val
@@ -361,6 +448,8 @@ class FluidSimulationEngine {
 
   private _splat(x: number, y: number, velocityX: number, velocityY: number) {
     const { material: m, velocity: vel, dye, width, height, config: c } = this
+    if (width <= 0 || height <= 0) return
+
     this._set(m.splat, {
       aspectRatio: width / height,
       point: new THREE.Vector2(x / width, 1 - y / height),
@@ -372,9 +461,10 @@ class FluidSimulationEngine {
     })
     this._pass(m.splat, vel.write)
     vel.swap()
+
     this._set(m.splat, {
       uTarget: dye.read.texture,
-      color: new THREE.Vector3(3, 3, 3),
+      color: new THREE.Vector3(3.2, 3.2, 3.2),
     })
     this._pass(m.splat, dye.write)
     dye.swap()
@@ -394,6 +484,16 @@ class FluidSimulationEngine {
     } = this
     const simTexel = new THREE.Vector2(1 / simSize.w, 1 / simSize.h)
 
+    // 1. Compute curl field (previously missing!)
+    this._pass(
+      this._set(m.curl, {
+        uVelocity: vel.read.texture,
+        texelSize: simTexel,
+      }),
+      curl,
+    )
+
+    // 2. Apply vorticity confinement for crisp organic swirls
     this._pass(
       this._set(m.vorticity, {
         uVelocity: vel.read.texture,
@@ -406,6 +506,7 @@ class FluidSimulationEngine {
     )
     vel.swap()
 
+    // 3. Divergence
     this._pass(
       this._set(m.divergence, {
         uVelocity: vel.read.texture,
@@ -414,6 +515,7 @@ class FluidSimulationEngine {
       div,
     )
 
+    // 4. Pressure decay
     this._pass(
       this._set(m.clear, {
         uTexture: pres.read.texture,
@@ -423,6 +525,7 @@ class FluidSimulationEngine {
     )
     pres.swap()
 
+    // 5. Jacobi pressure solve
     this._set(m.pressure, { uDivergence: div.texture, texelSize: simTexel })
     for (let i = 0; i < c.pressureIterations; i++) {
       m.pressure.uniforms.uPressure.value = pres.read.texture
@@ -430,6 +533,7 @@ class FluidSimulationEngine {
       pres.swap()
     }
 
+    // 6. Subtract pressure gradient
     this._pass(
       this._set(m.gradientSubtract, {
         uPressure: pres.read.texture,
@@ -440,6 +544,7 @@ class FluidSimulationEngine {
     )
     vel.swap()
 
+    // 7. Advect velocity
     this._set(m.advection, {
       uVelocity: vel.read.texture,
       uSource: vel.read.texture,
@@ -450,10 +555,12 @@ class FluidSimulationEngine {
     this._pass(m.advection, vel.write)
     vel.swap()
 
+    // 8. Advect dye
     this._set(m.advection, {
       uVelocity: vel.read.texture,
       uSource: dye.read.texture,
       texelSize: new THREE.Vector2(1 / dyeSize.w, 1 / dyeSize.h),
+      dt,
       dissipation: c.dyeDissipation,
     })
     this._pass(m.advection, dye.write)
@@ -473,11 +580,13 @@ class FluidSimulationEngine {
   }
 
   private _loop() {
-    let lastTime = Date.now()
+    if (!this._running || !this._visible || this._rafId !== null) return
     const tick = () => {
-      if (!this._running) return
-      const dt = Math.min((Date.now() - lastTime) / 1000, 0.016)
-      lastTime = Date.now()
+      this._rafId = null
+      if (!this._running || !this._visible) return
+      const now = performance.now()
+      const dt = Math.min((now - this._lastTime) / 1000, 0.016)
+      this._lastTime = now
       if (this.mouse.moved) {
         this._splat(this.mouse.x, this.mouse.y, this.mouse.velocityX, this.mouse.velocityY)
         this.mouse.moved = false
@@ -486,17 +595,19 @@ class FluidSimulationEngine {
       this._render()
       this._rafId = requestAnimationFrame(tick)
     }
-    tick()
+    this._rafId = requestAnimationFrame(tick)
   }
 
   destroy() {
     this._running = false
     if (this._rafId !== null) cancelAnimationFrame(this._rafId)
-    window.removeEventListener('resize', this._onResize)
-    window.removeEventListener('mousemove', this._onMouseMove)
-    window.removeEventListener('touchmove', this._onTouchMove)
-    window.removeEventListener('pointerdown', this._onPointerDown)
-    this.renderer.dispose()
+    this._resizeObserver.disconnect()
+    this._intersectionObserver.disconnect()
+    this.container.removeEventListener('mousemove', this._onMouseMove)
+    this.container.removeEventListener('mouseleave', this._onMouseLeave)
+    this.container.removeEventListener('touchmove', this._onTouchMove)
+    this.container.removeEventListener('pointerdown', this._onPointerDown)
+    this.geometry.dispose()
     ;[this.velocity, this.dye, this.pressure].forEach((rt) => {
       rt.read.dispose()
       rt.write.dispose()
@@ -504,6 +615,7 @@ class FluidSimulationEngine {
     this.divergence.dispose()
     this.curl.dispose()
     Object.values(this.material).forEach((mat) => mat.dispose())
+    this.renderer.dispose()
   }
 }
 
@@ -519,17 +631,17 @@ export function FluidCursor({ config: customConfig }: { config?: Partial<FluidCo
     if (!canvasRef.current) return
 
     const defaultConfig: FluidConfig = {
-      simResolution: 256,
-      dyeResolution: 1024,
-      curl: 30,
-      pressureIterations: 50,
-      velocityDissipation: 0.97,
-      dyeDissipation: 0.96,
-      splatRadius: 0.35,
-      forceStrength: 10.0,
+      simResolution: 192,
+      dyeResolution: 768,
+      curl: 32,
+      pressureIterations: 32,
+      velocityDissipation: 0.975,
+      dyeDissipation: 0.962,
+      splatRadius: 0.34,
+      forceStrength: 9.5,
       pressureDecay: 0.8,
-      threshold: 0.15,
-      edgeSoftness: 0.02,
+      threshold: 0.14,
+      edgeSoftness: 0.03,
       inkColor: new THREE.Color(1, 1, 1),
     }
 
@@ -546,8 +658,8 @@ export function FluidCursor({ config: customConfig }: { config?: Partial<FluidCo
     <canvas
       ref={canvasRef}
       id="fluid"
-      className="fixed inset-0 w-full h-full pointer-events-none z-[100] mix-blend-difference"
+      aria-hidden="true"
+      className="absolute inset-0 w-full h-full pointer-events-none z-20 mix-blend-difference"
     />
   )
 }
-

@@ -1,12 +1,20 @@
 export interface Project {
   id: number
+  slug: string
   title: string
   subtitle: string
+  category: string
+  role: string
+  year: string
   tech: string[]
   description: string
   highlights: string[]
   color: string
+  image: string
+  aspectRatio: number
+  accentHex: string
   link?: string
+  repoUrl?: string
 }
 
 export interface Experience {

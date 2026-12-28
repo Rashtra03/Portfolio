@@ -1,73 +1,137 @@
-import { useRef } from 'react'
-import { motion, useInView } from 'framer-motion'
-import { TextReveal } from '@/components/ui/TextReveal'
-import { MagneticButton } from '@/components/ui/MagneticButton'
-import { Mail, ArrowUpRight, Github, Globe } from 'lucide-react'
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { ArrowRight, Check, Copy } from 'lucide-react'
+
+const EMAIL = 'krashtrabhushan@gmail.com'
 
 export function ContactSection() {
-  const ref = useRef<HTMLDivElement>(null)
-  const isInView = useInView(ref, { once: true, margin: '-100px' })
+  const [visitorEmail, setVisitorEmail] = useState('')
+  const [sent, setSent] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!visitorEmail.trim()) return
+    const subject = encodeURIComponent('Hello Rashtra — Project / Opportunity')
+    const body = encodeURIComponent(`Hi Rashtra,\n\nI'd love to connect.\n\nReach me at: ${visitorEmail}`)
+    window.location.href = `mailto:${EMAIL}?subject=${subject}&body=${body}`
+    setSent(true)
+    window.setTimeout(() => setSent(false), 3000)
+    setVisitorEmail('')
+  }
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(EMAIL)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2200)
+    } catch {
+      setCopied(false)
+    }
+  }
 
   return (
-    <section id="contact" className="py-32 px-6 lg:px-12 relative overflow-hidden" ref={ref}>
-      <div className="max-w-7xl mx-auto text-center">
-        <TextReveal>
-          <span className="text-xs font-medium tracking-widest uppercase text-muted-gray mb-4 block">
-            Get In Touch
-          </span>
-        </TextReveal>
-        <TextReveal delay={0.1}>
-          <h2 className="font-grotesk text-4xl sm:text-6xl lg:text-7xl font-bold text-charcoal leading-tight mb-8">
-            Let&apos;s Build Something
+    <section
+      id="contact"
+      className="relative w-full min-h-[76svh] bg-[#000000] text-[#FFFFFF] px-6 sm:px-10 lg:px-12 py-24 sm:py-32 flex flex-col justify-between overflow-hidden"
+    >
+      <div className="max-w-[1440px] w-full mx-auto flex-1 flex flex-col justify-between gap-16">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-8">
+          <motion.h2
+            initial={{ opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.08 }}
+            transition={{ duration: 0.45, ease: [0.19, 1, 0.22, 1] }}
+            className="font-display font-bold text-4xl sm:text-6xl lg:text-7xl leading-[0.94] tracking-[-0.03em] text-white max-w-3xl"
+          >
+            Cold emails suck.
             <br />
-            Extraordinary Together
-          </h2>
-        </TextReveal>
+            Good work doesn&apos;t.
+            <br />
+            Say hello.
+          </motion.h2>
 
-        <motion.p
-          initial={{ opacity: 0, y: 30 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.8, delay: 0.3 }}
-          className="text-lg text-muted-gray max-w-2xl mx-auto mb-12"
-        >
-          Whether you have a project idea, open-source opportunity, or just want to discuss full-stack & embedded tech, feel free to drop a message!
-        </motion.p>
+          {/* Subtle monochrome stamp seal */}
+          <motion.div
+            initial={{ rotate: 4, scale: 0.9, opacity: 0 }}
+            whileInView={{ rotate: 11, scale: 1, opacity: 1 }}
+            whileHover={{ rotate: -6, scale: 1.06 }}
+            viewport={{ once: true, amount: 0.08 }}
+            transition={{ duration: 0.45, ease: [0.19, 1, 0.22, 1] }}
+            aria-hidden="true"
+            className="w-20 h-20 sm:w-28 sm:h-28 shrink-0 select-none"
+          >
+            <svg viewBox="0 0 120 120" className="w-full h-full">
+              <path
+                d="M60 4 L71 17 L88 12 L91 29 L108 32 L103 49 L116 60 L103 71 L108 88 L91 91 L88 108 L71 103 L60 116 L49 103 L32 108 L29 91 L12 88 L17 71 L4 60 L17 49 L12 32 L29 29 L32 12 L49 17 Z"
+                fill="#FFFFFF"
+              />
+              <circle cx="44" cy="52" r="5" fill="#000000" />
+              <circle cx="76" cy="52" r="5" fill="#000000" />
+              <path
+                d="M40 68 Q60 88 80 68"
+                fill="none"
+                stroke="#000000"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </motion.div>
+        </div>
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={isInView ? { opacity: 1, scale: 1 } : {}}
-          transition={{ duration: 0.6, delay: 0.4 }}
-          className="flex justify-center mb-16"
-        >
-          <MagneticButton className="px-10 py-5 bg-charcoal text-off-white rounded-full font-medium text-lg hover:bg-deep-charcoal transition-all shadow-xl shadow-charcoal/10 flex items-center gap-3">
-            <Mail className="w-5 h-5" />
-            <a href="mailto:krashtrabhushan@gmail.com">krashtrabhushan@gmail.com</a>
-          </MagneticButton>
-        </motion.div>
+        {/* Full-width bottom-ruled email input whose Send button reveals once typed */}
+        <div className="space-y-6">
+          <form onSubmit={handleSubmit} className="relative flex items-center border-b border-white/40 focus-within:border-white transition-colors pb-3">
+            <label htmlFor="visitor-email" className="sr-only">
+              Your email
+            </label>
+            <input
+              id="visitor-email"
+              type="email"
+              required
+              value={visitorEmail}
+              onChange={(e) => setVisitorEmail(e.target.value)}
+              placeholder="Your email"
+              className="w-full bg-transparent text-2xl sm:text-4xl lg:text-5xl font-display font-medium text-white placeholder:text-white/35 focus:outline-none pr-32"
+            />
+            <button
+              type="submit"
+              className={`absolute right-0 inline-flex items-center gap-2 font-display font-bold text-lg sm:text-2xl text-white bg-transparent border-none cursor-pointer transition-all duration-300 ${
+                visitorEmail.trim().length > 0
+                  ? 'opacity-100 visible translate-x-0'
+                  : 'opacity-0 invisible translate-x-3'
+              }`}
+            >
+              <span>Send</span>
+              <ArrowRight className="w-5 h-5" />
+            </button>
+          </form>
 
-        <div className="flex justify-center gap-6 flex-wrap">
-          {[
-            { label: 'GitHub', url: 'https://github.com/Rashtra03', icon: Github },
-            { label: 'Portfolio', url: 'https://rashtrab.vercel.app', icon: Globe },
-          ].map((item, idx) => {
-            const Icon = item.icon
-            return (
-              <motion.a
-                key={item.label}
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                initial={{ opacity: 0, y: 20 }}
-                animate={isInView ? { opacity: 1, y: 0 } : {}}
-                transition={{ duration: 0.5, delay: 0.5 + idx * 0.1 }}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-charcoal/10 text-sm font-medium text-charcoal hover:bg-charcoal hover:text-off-white transition-all"
+          <div className="flex flex-wrap items-center justify-between gap-4 font-mono text-[11px] uppercase tracking-[0.14em] text-white/65">
+            <div className="flex items-center gap-5 flex-wrap">
+              <a href={`mailto:${EMAIL}`} className="fa-link text-white font-semibold lowercase tracking-normal font-inter text-sm">
+                {EMAIL}
+              </a>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1.5 bg-transparent border-none cursor-pointer p-0 text-white/85 font-mono text-[11px] uppercase tracking-[0.12em] hover:text-white transition-colors"
               >
-                <Icon className="w-4 h-4" />
-                <span>{item.label}</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </motion.a>
-            )
-          })}
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy email</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <span>{sent ? 'Opening your mail app…' : 'Open for roles & collaborations'}</span>
+          </div>
         </div>
       </div>
     </section>

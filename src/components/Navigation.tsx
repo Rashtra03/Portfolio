@@ -1,122 +1,168 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { navItems } from '@/data/portfolio'
-import { MagneticButton } from '@/components/ui/MagneticButton'
+import { X } from 'lucide-react'
+
+const navLinks = [
+  { label: 'Work', href: '#projects' },
+  { label: 'About', href: '#about' },
+  { label: 'Stack', href: '#skills' },
+  { label: 'Journey', href: '#experience' },
+  { label: 'Resume', href: '#resume' },
+  { label: 'Contact', href: '#contact' },
+]
 
 export function Navigation() {
-  const [scrolled, setScrolled] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const [hiddenOnDown, setHiddenOnDown] = useState(false)
+  const [overDarkStage, setOverDarkStage] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const lastScrollY = useRef(0)
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 150)
-    window.addEventListener('scroll', handleScroll)
-    return () => window.removeEventListener('scroll', handleScroll)
+    const handleScroll = () => {
+      const y = window.scrollY
+      const pastHero = y > window.innerHeight * 0.72
+      setVisible(pastHero)
+
+      // Slide-up auto-hide on downward scroll, reveal on upward scroll (fineacts.co behavior)
+      if (pastHero) {
+        if (y > lastScrollY.current + 12) {
+          setHiddenOnDown(true)
+        } else if (y < lastScrollY.current - 6) {
+          setHiddenOnDown(false)
+        }
+      } else {
+        setHiddenOnDown(false)
+      }
+      lastScrollY.current = y
+
+      const projectsEl = document.getElementById('projects')
+      if (projectsEl) {
+        const rect = projectsEl.getBoundingClientRect()
+        setOverDarkStage(rect.top <= 56 && rect.bottom >= 56)
+      } else {
+        setOverDarkStage(false)
+      }
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    window.addEventListener('resize', handleScroll, { passive: true })
+    handleScroll()
+    return () => {
+      window.removeEventListener('scroll', handleScroll)
+      window.removeEventListener('resize', handleScroll)
+    }
   }, [])
 
   const handleNavClick = (href: string) => {
     setMobileOpen(false)
-    const element = document.querySelector(href)
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (href === '#hero') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    const target = document.querySelector(href)
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }
 
   return (
-    <AnimatePresence>
-      {scrolled && (
-        <motion.nav
-          className="fixed top-0 left-0 right-0 z-40 px-4 sm:px-6 lg:px-12 py-4 bg-off-white/90 backdrop-blur-xl border-b border-charcoal/5 shadow-sm transition-all duration-500"
-          initial={{ y: -100, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -100, opacity: 0 }}
-          transition={{ duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
-        >
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
-            <motion.a
-              href="#"
-              className="font-grotesk text-xl font-bold text-charcoal tracking-tight"
-              whileHover={{ scale: 1.05 }}
-              onClick={(e) => {
-                e.preventDefault()
-                window.scrollTo({ top: 0, behavior: 'smooth' })
-              }}
-            >
-              RASHTRA<span className="text-muted-gray">.</span>
-            </motion.a>
-
-            {/* Desktop Nav */}
-            <div className="hidden lg:flex items-center gap-7">
-              {navItems.map((item, i) => (
-                <motion.button
-                  key={item.label}
-                  onClick={() => handleNavClick(item.href)}
-                  className="text-xs xl:text-sm font-medium text-muted-gray hover:text-charcoal transition-colors relative group bg-transparent border-none cursor-pointer"
-                  initial={{ opacity: 0, y: -20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.05 * i, duration: 0.5 }}
-                >
-                  {item.label}
-                  <span className="absolute -bottom-1 left-0 w-0 h-[1.5px] bg-charcoal transition-all duration-300 group-hover:w-full" />
-                </motion.button>
-              ))}
-            </div>
-
-            <div className="hidden lg:flex items-center gap-4">
-              <MagneticButton className="px-6 py-2.5 bg-charcoal text-off-white rounded-full text-xs xl:text-sm font-medium hover:bg-deep-charcoal transition-colors">
-                <a href="mailto:krashtrabhushan@gmail.com">Let&apos;s Talk</a>
-              </MagneticButton>
-            </div>
-
-            {/* Mobile Menu Button */}
-            <div className="flex lg:hidden items-center gap-3">
+    <>
+      <AnimatePresence>
+        {visible && (
+          <motion.header
+            initial={{ y: -64 }}
+            animate={{ y: hiddenOnDown && !mobileOpen ? -64 : 0 }}
+            exit={{ y: -64 }}
+            transition={{ duration: 0.34, ease: [0.19, 1, 0.22, 1] }}
+            className={`fixed top-0 left-0 right-0 z-40 h-[56px] px-6 sm:px-10 flex items-center transition-colors duration-300 ${
+              overDarkStage
+                ? 'bg-[#000000]/90 backdrop-blur-md text-white border-b border-white/10'
+                : 'bg-[#FFFFFF]/95 backdrop-blur-md text-black border-b border-black/10'
+            }`}
+          >
+            <div className="w-full max-w-[1440px] mx-auto flex items-center justify-between">
               <button
-                className="flex flex-col gap-1.5 p-2"
-                onClick={() => setMobileOpen(!mobileOpen)}
-                aria-label="Toggle menu"
+                type="button"
+                onClick={() => handleNavClick('#hero')}
+                className="font-display font-bold text-lg sm:text-xl uppercase tracking-[-0.03em] bg-transparent border-none cursor-pointer p-0 text-current"
               >
-                <motion.span
-                  className="w-6 h-0.5 bg-charcoal block"
-                  animate={mobileOpen ? { rotate: 45, y: 8 } : { rotate: 0, y: 0 }}
-                />
-                <motion.span
-                  className="w-6 h-0.5 bg-charcoal block"
-                  animate={mobileOpen ? { opacity: 0 } : { opacity: 1 }}
-                />
-                <motion.span
-                  className="w-6 h-0.5 bg-charcoal block"
-                  animate={mobileOpen ? { rotate: -45, y: -8 } : { rotate: 0, y: 0 }}
-                />
+                RASHTRA<span className="text-[10px] align-top ml-0.5 font-sans">®</span>
+              </button>
+
+              {/* Desktop links matching fineacts.co right-aligned uppercase row */}
+              <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8 lg:gap-10">
+                {navLinks.map((link) => (
+                  <button
+                    key={link.label}
+                    type="button"
+                    onClick={() => handleNavClick(link.href)}
+                    className="fa-link font-mono text-[11px] font-semibold uppercase tracking-[0.12em] bg-transparent border-none cursor-pointer p-0 text-current"
+                  >
+                    {link.label}
+                  </button>
+                ))}
+              </nav>
+
+              {/* Mobile trigger */}
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Open menu"
+                className="md:hidden font-mono text-[11px] font-semibold uppercase tracking-[0.14em] bg-transparent border-none cursor-pointer p-0 text-current"
+              >
+                MENU
               </button>
             </div>
-          </div>
+          </motion.header>
+        )}
+      </AnimatePresence>
 
-          {/* Mobile Menu */}
+      {/* Crisp Mobile Drawer */}
+      <AnimatePresence>
+        {mobileOpen && (
           <motion.div
-            className="lg:hidden overflow-hidden"
-            initial={false}
-            animate={mobileOpen ? { height: 'auto', opacity: 1 } : { height: 0, opacity: 0 }}
-            transition={{ duration: 0.3 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[80] bg-[#000000] text-white flex flex-col justify-between px-6 py-8 md:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile menu"
           >
-            <div className="pt-6 pb-4 flex flex-col gap-3">
-              {navItems.map((item) => (
+            <div className="flex items-center justify-between">
+              <span className="font-display font-bold text-xl uppercase tracking-[-0.03em] text-white">
+                RASHTRA®
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close menu"
+                className="w-10 h-10 rounded-full border border-white/40 flex items-center justify-center bg-transparent text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <nav className="flex flex-col gap-3 my-auto">
+              {navLinks.map((link) => (
                 <button
-                  key={item.label}
-                  onClick={() => handleNavClick(item.href)}
-                  className="text-left text-base font-medium text-charcoal bg-transparent border-none cursor-pointer py-1"
+                  key={link.label}
+                  type="button"
+                  onClick={() => handleNavClick(link.href)}
+                  className="text-left font-display text-4xl font-bold uppercase tracking-[-0.03em] bg-transparent border-none cursor-pointer p-0 text-white hover:text-white/60 transition-colors"
                 >
-                  {item.label}
+                  {link.label}
                 </button>
               ))}
-              <a
-                href="mailto:krashtrabhushan@gmail.com"
-                className="inline-block px-6 py-3 bg-charcoal text-off-white rounded-full text-sm font-medium text-center mt-2"
-              >
-                Let&apos;s Talk
-              </a>
-            </div>
+            </nav>
+
+            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-white/60">
+              UNTIL EVERYTHING IS BUILT, I SHIP.
+            </p>
           </motion.div>
-        </motion.nav>
-      )}
-    </AnimatePresence>
+        )}
+      </AnimatePresence>
+    </>
   )
 }
