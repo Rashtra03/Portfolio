@@ -8,6 +8,7 @@ import {
 } from 'framer-motion'
 import { ArrowRight, Box } from 'lucide-react'
 import { coursework } from '@/data/portfolio'
+import { assetUrl } from '@/lib/utils'
 
 /**
  * Belgrade Arbor Design-inspired pinned scroll showcase:
@@ -121,7 +122,7 @@ export function AboutSection() {
                     </defs>
                     <g clipPath="url(#aboutMorphClip1)">
                       <motion.image
-                        href="/rashtra-portrait.jpg"
+                        href={assetUrl('rashtra-portrait.jpg')}
                         width="460"
                         height="540"
                         preserveAspectRatio="xMidYMin slice"
@@ -129,7 +130,7 @@ export function AboutSection() {
                         className="grayscale contrast-105"
                       />
                       <motion.image
-                        href="/projects/shiv-csc.jpg"
+                        href={assetUrl('projects/shiv-csc.jpg')}
                         width="460"
                         height="540"
                         preserveAspectRatio="xMidYMid slice"
@@ -152,14 +153,14 @@ export function AboutSection() {
                     </defs>
                     <g clipPath="url(#aboutMorphClip2)">
                       <motion.image
-                        href="/projects/reposcope.jpg"
+                        href={assetUrl('projects/reposcope.jpg')}
                         width="360"
                         height="375"
                         preserveAspectRatio="xMidYMid slice"
                         style={{ opacity: f2ImgAOpacity }}
                       />
                       <motion.image
-                        href="/projects/campus-bites.jpg"
+                        href={assetUrl('projects/campus-bites.jpg')}
                         width="360"
                         height="375"
                         preserveAspectRatio="xMidYMid slice"
@@ -275,7 +276,7 @@ export function AboutSection() {
           </p>
           <div className="aspect-[4/4.5] w-full overflow-hidden bg-[#F2F2F2]">
             <img
-              src="/rashtra-portrait.jpg"
+              src={assetUrl('rashtra-portrait.jpg')}
               alt="Rashtra Bhushan Kumar"
               className="w-full h-full object-cover object-top grayscale contrast-105"
             />
@@ -296,12 +297,12 @@ export function AboutSection() {
         <div className="space-y-6 pt-12 border-t border-black/10">
           <div className="grid grid-cols-2 gap-3">
             <img
-              src="/projects/reposcope.jpg"
+              src={assetUrl('projects/reposcope.jpg')}
               alt="RepoScope"
               className="w-full aspect-[4/3] object-cover"
             />
             <img
-              src="/projects/shiv-csc.jpg"
+              src={assetUrl('projects/shiv-csc.jpg')}
               alt="Sagar CSC"
               className="w-full aspect-[4/3] object-cover"
             />

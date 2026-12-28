@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowUpRight, Download, FileText, X } from 'lucide-react'
+import { assetUrl } from '@/lib/utils'
 
-const RESUME_PDF_URL = '/Rashtra_Bhushan_Resume.pdf'
+const RESUME_PDF_URL = assetUrl('Rashtra_Bhushan_Resume.pdf')
 
 export function ResumeSection() {
   const [viewerOpen, setViewerOpen] = useState(false)
@@ -48,7 +49,7 @@ export function ResumeSection() {
           <div className="lg:col-span-4 flex items-center gap-6">
             <div className="w-24 h-28 sm:w-28 sm:h-32 shrink-0 overflow-hidden bg-[#F2F2F2]">
               <img
-                src="/rashtra-portrait.jpg"
+                src={assetUrl('rashtra-portrait.jpg')}
                 alt="Rashtra Bhushan Kumar"
                 className="w-full h-full object-cover object-top grayscale contrast-105"
               />
